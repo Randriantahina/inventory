@@ -1,0 +1,213 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model for authentication
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  accounts      Account[]
+  sessions      Session[]
+  inventories   Inventory[]
+  items         Item[]
+  alerts        Alert[]
+
+  @@map("users")
+}
+
+// NextAuth.js models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verificationtokens")
+}
+
+// Inventory management models
+model Inventory {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  color       String?  @default("#3B82F6")
+  icon        String?  @default("Package")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  userId      String
+
+  // Relations
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categories Category[]
+  items      Item[]
+
+  @@map("inventories")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  color       String?  @default("#6B7280")
+  icon        String?  @default("Folder")
+  parentId    String?
+  inventoryId String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  inventory    Inventory  @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  parent       Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children     Category[] @relation("CategoryHierarchy")
+  items        Item[]
+
+  @@map("categories")
+}
+
+model Item {
+  id           String    @id @default(cuid())
+  name         String
+  description  String?
+  sku          String?   @unique
+  barcode      String?   @unique
+  qrCode       String?   @unique
+  quantity     Int       @default(0)
+  minQuantity  Int?      @default(0)
+  maxQuantity  Int?
+  unit         String?   @default("pcs")
+  price        Decimal?  @db.Decimal(10, 2)
+  cost         Decimal?  @db.Decimal(10, 2)
+  location     String?
+  notes        String?
+  tags         String[]  @default([])
+  images       String[]  @default([])
+  expiryDate   DateTime?
+  purchaseDate DateTime?
+  warrantyDate DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  userId       String
+  inventoryId  String
+  categoryId   String?
+
+  // Relations
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inventory    Inventory       @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  category     Category?       @relation(fields: [categoryId], references: [id])
+  customFields ItemCustomField[]
+  movements    ItemMovement[]
+  alerts       Alert[]
+
+  @@map("items")
+}
+
+model ItemCustomField {
+  id     String @id @default(cuid())
+  itemId String
+  key    String
+  value  String
+  type   String @default("text") // text, number, date, boolean
+
+  // Relations
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, key])
+  @@map("item_custom_fields")
+}
+
+model ItemMovement {
+  id          String            @id @default(cuid())
+  itemId      String
+  type        ItemMovementType
+  quantity    Int
+  fromLocation String?
+  toLocation   String?
+  reason      String?
+  notes       String?
+  createdAt   DateTime          @default(now())
+
+  // Relations
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@map("item_movements")
+}
+
+enum ItemMovementType {
+  IN
+  OUT
+  TRANSFER
+  ADJUSTMENT
+  DAMAGED
+  EXPIRED
+}
+
+model Alert {
+  id        String    @id @default(cuid())
+  type      AlertType
+  title     String
+  message   String
+  isRead    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  userId    String
+  itemId    String?
+
+  // Relations
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item Item? @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@map("alerts")
+}
+
+enum AlertType {
+  LOW_STOCK
+  OUT_OF_STOCK
+  EXPIRY_WARNING
+  EXPIRY_ALERT
+  CUSTOM
+}
